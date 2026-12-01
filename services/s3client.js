@@ -9,6 +9,12 @@ module.exports = new S3Client({
         accessKeyId: process.env.S3_ACCESS_KEY_ID,
         secretAccessKey: process.env.S3_SECRET_ACCESS_KEY
     },
+    // AWS SDK ≥ 3.729 adds a CRC32 checksum to every request by default — on presigned PUT /
+    // UploadPart URLs that is the checksum of an EMPTY body (x-amz-checksum-crc32=AAAAAA==), so S3
+    // rejects every real upload once the bytes arrive. Clients upload directly with presigned URLs,
+    // so only add checksums when an operation requires them.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     requestHandler: {
         requestTimeout: 10000
     }
