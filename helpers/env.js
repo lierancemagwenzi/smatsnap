@@ -7,6 +7,11 @@ module.exports = {
         return process.env.APP_NAME || 'creaMob';
     },
 
+    // Name used in emails (sender, subject, body). Separate from appName, whose casing ("creaMob") is for the watermark.
+    mailName: function () {
+        return process.env.MAIL_NAME || 'Creamob';
+    },
+
     mailLogoUrl: function () {
         return process.env.MAIL_LOGO_URL || '';
     },

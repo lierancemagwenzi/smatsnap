@@ -26,7 +26,7 @@ let processing = false;
 let retrying = false;
 
 function watermarkSvg(width, height) {
-    const label = `${env.appName().toUpperCase()} · PREVIEW`;
+    const label = `${env.appName()} · PREVIEW`; // brand casing, e.g. "creaMob · PREVIEW"
     const fontSize = Math.max(16, Math.round(Math.min(width, height) / 18));
     const stepX = fontSize * 14;
     const stepY = fontSize * 5;

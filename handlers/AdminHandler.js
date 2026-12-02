@@ -847,7 +847,7 @@ exports.CreateAdmin = async (req, res) => {
         });
         const url = dashboardUrl();
         const setPasswordUrl = url ? `${url}/set-password?email=${encodeURIComponent(email)}` : null;
-        await mailer.SendNotice(email, 'You’re now an admin', `Welcome to the ${env.appName()} admin team`, [
+        await mailer.SendNotice(email, 'You’re now an admin', `Welcome to the ${env.mailName()} admin team`, [
             `${fullName(req.dbUser)} added you as ${role === 'super_admin' ? 'a super admin' : 'an admin'}.`,
             setPasswordUrl
                 ? `Choose your password here: <a href="${setPasswordUrl}" style="color:#ff2f91;">${setPasswordUrl}</a>`

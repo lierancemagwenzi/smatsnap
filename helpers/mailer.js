@@ -2,6 +2,13 @@ const nodemailer = require('nodemailer');
 const env = require('./env');
 require('dotenv').config();
 
+// Sender: the address from MAIL_FROM ("Name <addr>" or a bare address), always shown as env.mailName().
+function sender() {
+    const raw = (process.env.MAIL_FROM || '').trim();
+    const m = raw.match(/<([^>]+)>/);
+    return { name: env.mailName(), address: m ? m[1].trim() : raw };
+}
+
 let transporter = null;
 function getTransporter() {
     if (!process.env.SMTP_HOST) return null;
@@ -26,7 +33,7 @@ function brandRow(appName) {
 }
 
 function otpTemplate(name, otp, subject, ttlMinutes) {
-    const appName = env.appName();
+    const appName = env.mailName();
     return `<!doctype html>
 <html lang="en">
 <body style="margin:0;padding:0;background:#151515;font-family:Helvetica,Arial,sans-serif;">
@@ -55,7 +62,7 @@ function linkRows(links) {
 }
 
 function plainTemplate(heading, lines, links) {
-    const appName = env.appName();
+    const appName = env.mailName();
     return `<!doctype html>
 <html lang="en">
 <body style="margin:0;padding:0;background:#151515;font-family:Helvetica,Arial,sans-serif;">
@@ -88,9 +95,9 @@ module.exports = {
                 return;
             }
             await mailTransport.sendMail({
-                from: process.env.MAIL_FROM,
+                from: sender(),
                 to: email,
-                subject: `${subject} — ${env.appName()}`,
+                subject: `${subject} — ${env.mailName()}`,
                 text: [heading, ...lines, ...links.map((l) => `${l.label}: ${l.url}`)].join('\n'),
                 html: plainTemplate(heading, lines, links),
             });
@@ -107,10 +114,10 @@ module.exports = {
             return;
         }
         await mailTransport.sendMail({
-            from: process.env.MAIL_FROM,
+            from: sender(),
             to: email,
-            subject: `${subject} — ${env.appName()}`,
-            text: `Your ${env.appName()} code is ${otp}. It expires in ${ttlMinutes} minutes.`,
+            subject: `${subject} — ${env.mailName()}`,
+            text: `Your ${env.mailName()} code is ${otp}. It expires in ${ttlMinutes} minutes.`,
             html: otpTemplate(name, otp, subject, ttlMinutes),
         });
     },
