@@ -149,7 +149,8 @@ module.exports = {
             // The photographer's account bears Paystack's processing fees (as with SmatPay).
             bearer: 'subaccount',
             ...(process.env.API_PUBLIC_URL ? { callback_url: returnUrl } : {}),
-            metadata: { order_id: order.id, items: itemCount, payer: payer.name },
+            // cancel_action: where Paystack's "Cancel payment" goes (the app's WebView closes on it).
+            metadata: { order_id: order.id, items: itemCount, payer: payer.name, ...(process.env.API_PUBLIC_URL ? { cancel_action: returnUrl } : {}) },
         });
         if (!init?.authorization_url) throw new PaymentError('Paystack did not return a payment page.', 'server', 502);
         return {
