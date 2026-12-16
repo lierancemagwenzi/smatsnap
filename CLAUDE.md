@@ -34,7 +34,7 @@ HTTP → app.js → app-routes/*.js → middleware/ → handlers/*.js → models
 - `middleware/user_type.js` — `userType('creator')` guard for role-specific routes; `middleware/admin_role.js` — `adminRole('super_admin')` for admin-only routes.
 - `middleware/rate_limit.js` — `authLimiter`, `emailLimiter`.
 - `helpers/tokens.js` — JWTs with a `purpose` claim (`access` 1h, `refresh` 30d, `otp` 15m, `reset` 15m, `download` until the purchase's `download_until`). `issueSession()` rotates the refresh token (hash stored in `users.refresh_token_hash`).
-- `helpers/otp.js` — 6-digit OTPs, bcrypt-hashed on the user row, 10 min TTL, 5 attempts, 60s resend cooldown.
+- `helpers/otp.js` — 6-digit OTPs, bcrypt-hashed on the user row, 10 min TTL, 5 attempts, 60s resend cooldown. Emails in `REVIEW_OTP_EMAILS` always get `REVIEW_OTP_CODE` (store review accounts; never admins).
 - `helpers/env.js` — environment switches (JWT secret, S3 bucket/region).
 - `services/s3client.js` + `helpers/amazonHelper.js` — presigned PUT/GET, head, delete.
 - `helpers/eventMatcher.js` — fuzzy duplicate detection for shared events (pure functions, unit-tested in `test/`).

@@ -18,9 +18,20 @@ function secondsUntilResendAllowed(existingUser) {
     return Math.max(0, Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsed));
 }
 
+// App-store review accounts: these emails always get the same code (REVIEW_OTP_CODE), so store
+// reviewers can sign up, reset the password and delete the account without our inbox.
+// Never for admins. Both env vars must be set; the code must be 6 digits.
+function reviewCodeFor(existingUser) {
+    const code = String(process.env.REVIEW_OTP_CODE || '').trim();
+    if (!/^\d{6}$/.test(code) || !existingUser.email || existingUser.user_type === 'admin') return null;
+    const emails = String(process.env.REVIEW_OTP_EMAILS || '')
+        .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    return emails.includes(existingUser.email.toLowerCase()) ? code : null;
+}
+
 // Generates a 6-digit OTP, stores only its hash on the user and emails it.
 async function issue(existingUser, purpose) {
-    const otp = String(crypto.randomInt(100000, 1000000));
+    const otp = reviewCodeFor(existingUser) || String(crypto.randomInt(100000, 1000000));
     existingUser.otp_hash = await bcrypt.hash(otp, 10);
     existingUser.otp_purpose = purpose;
     existingUser.otp_expires_at = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
