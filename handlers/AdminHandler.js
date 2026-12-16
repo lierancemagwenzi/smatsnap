@@ -213,7 +213,7 @@ exports.Stats = async (req, res) => {
             if (r.user_type === 'creator') users.creators += n;
             if (r.user_type === 'client') users.clients += n;
             if (r.user_type === 'admin') users.admins += n;
-            if (r.status !== 'active' && r.user_type !== 'admin') users.suspended += n;
+            if (r.status === 'suspended' && r.user_type !== 'admin') users.suspended += n;
         }
         const newByType = countBy(newUsers, 'user_type');
 
@@ -441,6 +441,7 @@ exports.SetUserStatus = async (req, res) => {
         if (!USER_STATUSES.includes(status)) return res.status(400).json({ message: 'Status must be active or suspended' });
         const u = await models.user.findOne({ where: { id: req.params.id, user_type: ['creator', 'client'] } });
         if (!u) return res.status(404).json({ message: 'User not found' });
+        if (u.status === 'deleted') return res.status(400).json({ message: 'This user deleted their account' });
         if (u.status === status) return res.status(200).json({ message: 'No change', user: userJSON(u) });
 
         u.status = status;

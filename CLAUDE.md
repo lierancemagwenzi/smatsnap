@@ -46,6 +46,7 @@ HTTP → app.js → app-routes/*.js → middleware/ → handlers/*.js → models
 - OTP is required only while `email_verified_at` is NULL (new signups, or unverified users logging in). Verified users get tokens straight from `/api/auth/login`.
 - Never return OTPs or password/token hashes in responses (`user.toPublicJSON()`).
 - Forgot-password responds identically whether or not the email exists.
+- Account deletion (`helpers/accountDeletion.js`, store requirement): in the app `DELETE /api/auth/account`; on the public web page `/api/account-deletion/request` → `verify` (→ `deletion_token`) → `confirm`. Anonymises the user row (`status: 'deleted'`) and keeps orders/purchases as financial records; never hard-delete users. See `docs/auth-api.md` → Account deletion.
 - Guest clients (`POST /api/guest/session`, `users.is_guest`): no email/password, pass `authenticateToken` without verification, give `email` at checkout (stored as `contact_email`, never a login). Purchase notices go to `user.noticeEmail` and include `/api/downloads/:token` links. See `docs/client-api.md` → Guests.
 
 ## Events & media rules

@@ -10,6 +10,7 @@ const PURPOSE = {
     REFRESH: 'refresh',
     OTP: 'otp',       // between password check and OTP confirmation (unverified email)
     RESET: 'reset',   // after a password-reset OTP was confirmed, before the new password is set
+    DELETE: 'delete_account', // after an account-deletion OTP was confirmed on the web, before the final confirm
     DOWNLOAD: 'download', // emailed link to one purchased original (no sign-in), valid until download_until
 };
 
@@ -18,6 +19,7 @@ const EXPIRY = {
     [PURPOSE.REFRESH]: '30d',
     [PURPOSE.OTP]: '15m',
     [PURPOSE.RESET]: '15m',
+    [PURPOSE.DELETE]: '15m',
 };
 
 function sign(existingUser, purpose, extraClaims = {}) {

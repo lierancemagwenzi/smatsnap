@@ -38,4 +38,14 @@ module.exports = function (app) {
         .post(authMiddleWare.authenticateToken, registrationHandler.Logout);
     app.route('/api/auth/get-account')
         .get(authMiddleWare.authenticateToken, registrationHandler.GetAccount);
+
+    // Account deletion: in the app (signed in), or the public web page (email + code).
+    app.route('/api/auth/account')
+        .delete(authMiddleWare.authenticateToken, registrationHandler.DeleteAccount);
+    app.route('/api/account-deletion/request')
+        .post(emailLimiter, registrationHandler.RequestAccountDeletion);
+    app.route('/api/account-deletion/verify')
+        .post(authLimiter, registrationHandler.VerifyAccountDeletion);
+    app.route('/api/account-deletion/confirm')
+        .post(authLimiter, authMiddleWare.authenticateDeleteToken, registrationHandler.ConfirmAccountDeletion);
 };

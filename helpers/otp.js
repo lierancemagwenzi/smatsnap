@@ -9,6 +9,7 @@ const OTP_RESEND_COOLDOWN_SECONDS = 60;
 const OTP_PURPOSE = {
     VERIFY_EMAIL: 'verify_email',
     RESET_PASSWORD: 'reset_password',
+    DELETE_ACCOUNT: 'delete_account',
 };
 
 function secondsUntilResendAllowed(existingUser) {
@@ -27,7 +28,10 @@ async function issue(existingUser, purpose) {
     existingUser.otp_sent_at = new Date();
     await existingUser.save();
 
-    const subject = purpose === OTP_PURPOSE.RESET_PASSWORD ? 'Reset your password' : 'Verify your email';
+    const subject = {
+        [OTP_PURPOSE.RESET_PASSWORD]: 'Reset your password',
+        [OTP_PURPOSE.DELETE_ACCOUNT]: 'Confirm deleting your account',
+    }[purpose] || 'Verify your email';
     await mailer.SendOtpEmail(existingUser.email, existingUser.name, otp, subject, OTP_TTL_MINUTES);
 }
 

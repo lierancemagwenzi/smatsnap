@@ -4,6 +4,7 @@ const tokens = require('../helpers/tokens');
 const otpHelper = require('../helpers/otp');
 const validator = require('../helpers/validator');
 const payments = require('../helpers/payments');
+const accountDeletion = require('../helpers/accountDeletion');
 const user = models.user;
 
 const { OTP_PURPOSE } = otpHelper;
@@ -354,6 +355,88 @@ exports.Logout = async (req, res) => {
 // Bearer: access token
 exports.GetAccount = async (req, res) => {
     return res.status(200).json({ user: req.dbUser.toPublicJSON() });
+};
+
+// ── Account deletion (store requirement: in the app, and on the public web page) ───────────
+
+function deletionFailed(res, where, error) {
+    if (error instanceof accountDeletion.DeletionBlocked) {
+        return res.status(error.status).json({ code: error.code, message: error.message });
+    }
+    console.error(`${where} Error:`, error);
+    return res.status(500).json({ message: 'Internal server error' });
+}
+
+// DELETE /api/auth/account — Bearer: access token. The app confirms first; guests included.
+exports.DeleteAccount = async (req, res) => {
+    try {
+        await accountDeletion.deleteAccount(req.dbUser);
+        return res.status(200).json({ message: 'Your account has been deleted' });
+    } catch (error) {
+        return deletionFailed(res, 'DeleteAccount', error);
+    }
+};
+
+// Public web page, three steps: request (email) → verify (code) → confirm (deletion_token).
+
+// POST /api/account-deletion/request { email } — emails a code to the account's owner;
+// responds identically whether or not the email has an account.
+exports.RequestAccountDeletion = async (req, res) => {
+    try {
+        const email = validator.normalizeEmail(req.body.email);
+        if (!validator.isValidEmail(email)) {
+            return res.status(400).json({ message: 'Enter a valid email address' });
+        }
+        const existingUser = await user.findOne({ where: { email } });
+        if (accountDeletion.deletable(existingUser) && existingUser.status === 'active'
+            && otpHelper.secondsUntilResendAllowed(existingUser) === 0) {
+            await otpHelper.issue(existingUser, OTP_PURPOSE.DELETE_ACCOUNT);
+        }
+        return res.status(200).json({
+            message: 'If an account exists for this email, we sent it a confirmation code.',
+            resend_in: 60,
+        });
+    } catch (error) {
+        console.error('RequestAccountDeletion Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// POST /api/account-deletion/verify { email, otp } → { deletion_token } (15 min) for the confirm step.
+exports.VerifyAccountDeletion = async (req, res) => {
+    try {
+        const email = validator.normalizeEmail(req.body.email);
+        const { otp } = req.body;
+        if (!email || !otp) return res.status(400).json({ message: 'Email and code are required' });
+
+        const existingUser = await user.findOne({ where: { email } });
+        if (!accountDeletion.deletable(existingUser) || existingUser.status !== 'active') {
+            return res.status(401).json({ message: 'Invalid code' });
+        }
+        const result = await otpHelper.check(existingUser, OTP_PURPOSE.DELETE_ACCOUNT, otp);
+        if (!result.ok) return res.status(result.status).json({ message: result.message });
+        await existingUser.save();
+
+        return res.status(200).json({
+            message: 'Code verified. Confirm to delete your account.',
+            deletion_token: tokens.sign(existingUser, tokens.PURPOSE.DELETE),
+            user: { name: existingUser.name, email: existingUser.email, user_type: existingUser.user_type },
+        });
+    } catch (error) {
+        console.error('VerifyAccountDeletion Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// POST /api/account-deletion/confirm — Bearer: deletion_token. Deletes the account
+// (single use: a deleted account no longer passes the token middleware).
+exports.ConfirmAccountDeletion = async (req, res) => {
+    try {
+        await accountDeletion.deleteAccount(req.dbUser);
+        return res.status(200).json({ message: 'Your account has been deleted' });
+    } catch (error) {
+        return deletionFailed(res, 'ConfirmAccountDeletion', error);
+    }
 };
 
 // GET /api/registration/payout-countries — where photographers can be paid (and by which gateway).

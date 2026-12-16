@@ -21,3 +21,18 @@ Base: `http://<host>:8010/api`. JSON bodies. Errors are `{ "message": "..." }`.
 OTP-step body: `{ message, requires_otp: true, otp_token, resend_in, user }`.
 
 OTP codes: 6 digits, 10-minute expiry, 5 wrong attempts max, 60 s between sends. Access tokens last 1 h, refresh tokens 30 days.
+
+## Account deletion
+
+Required by the App Store and Google Play: in the app, and on a public web page that works without the app.
+
+| Action | Request | Response |
+|---|---|---|
+| Delete (in app) | `DELETE /auth/account` · Bearer access (guests too) | `{message}` |
+| Request (web) | `POST /account-deletion/request` `{email}` | Always `{message, resend_in}`; emails a code if the account exists |
+| Verify (web) | `POST /account-deletion/verify` `{email, otp}` | `{deletion_token, user:{name, email, user_type}}` (15 min); OTP errors as for login codes |
+| Confirm (web) | `POST /account-deletion/confirm` · Bearer `deletion_token` | `{message}`; the account is gone, so the token can't be reused |
+
+Both delete paths return **409** `{code: 'PAYMENT_PENDING'}` while a client is paying the photographer (try again in a few minutes). Admin accounts can't be deleted this way.
+
+What is deleted (`helpers/accountDeletion.js`): name, emails, password, sessions, codes, face-search history and matches, the photographer's payout account, their uploads and face data, payer mobile numbers on orders. The user row stays with `status: 'deleted'` and no personal data, so orders and purchases remain as anonymised financial records. Media that clients have bought leaves its event at once but its files stay until those buyers' download period ends (then the expiry job purges them).

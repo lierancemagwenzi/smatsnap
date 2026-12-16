@@ -53,3 +53,6 @@ exports.authenticateOtpToken = requireToken(tokens.PURPOSE.OTP, { requireVerifie
 
 // Setting a new password after the reset OTP was confirmed.
 exports.authenticateResetToken = requireToken(tokens.PURPOSE.RESET, { requireVerified: false });
+
+// Final step of the public account-deletion page, after its OTP was confirmed.
+exports.authenticateDeleteToken = requireToken(tokens.PURPOSE.DELETE, { requireVerified: false });
