@@ -220,6 +220,7 @@ exports.expireMedia = async function () {
     const models = require('../models');
     const { activePurchaseMediaIds } = require('./paymentTracker');
     try {
+        await require('./review').keepDemoMediaAlive(); // app-store demo event never expires
         const abandonedBefore = new Date(Date.now() - ABANDONED_UPLOAD_HOURS * 60 * 60 * 1000);
         const due = await models.media.findAll({
             where: {

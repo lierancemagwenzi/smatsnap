@@ -2,6 +2,7 @@ const sharp = require('sharp');
 const { Op, fn, col } = require('sequelize');
 const models = require('../models');
 const faces = require('../helpers/faces');
+const review = require('../helpers/review');
 const amazonHelper = require('../helpers/amazonHelper');
 const pricing = require('../helpers/pricing');
 
@@ -137,11 +138,17 @@ exports.FaceSearch = async (req, res) => {
         }
 
         let found;
-        try {
-            found = await faces.search(event.id, selfie);
-        } catch (err) {
-            if (err instanceof faces.SelfieError) return res.status(422).json({ code: err.code, message: err.message });
-            throw err;
+        if (review.isReviewAccount(req.dbUser) && review.isDemoEvent(event)) {
+            // App-store review: reviewers' faces aren't in the demo photos, so they match everything.
+            const all = await models.media.findAll({ attributes: ['id'], where: { event_id: event.id, ...LIVE() }, raw: true });
+            found = all.map((m) => ({ mediaId: m.id, similarity: 99, times: [] }));
+        } else {
+            try {
+                found = await faces.search(event.id, selfie);
+            } catch (err) {
+                if (err instanceof faces.SelfieError) return res.status(422).json({ code: err.code, message: err.message });
+                throw err;
+            }
         }
 
         // Only keep hits on media that's live, and remember "not me" choices from earlier searches.

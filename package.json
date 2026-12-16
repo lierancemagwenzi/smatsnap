@@ -11,7 +11,8 @@
     "test": "node --test test/*.test.js",
     "faces:reindex": "node scripts/reindexFaces.js",
     "admin:create": "node scripts/createAdmin.js",
-    "s3:cors": "node scripts/s3Cors.js"
+    "s3:cors": "node scripts/s3Cors.js",
+    "review:seed": "node scripts/seedReview.js"
   },
   "keywords": [],
   "author": "",
