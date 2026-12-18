@@ -128,8 +128,22 @@ async function revoke(stored) {
     }
 }
 
+/** scripts/appleCheck.js: a token request with a made-up code → Apple's error ("invalid_grant" = key OK). */
+async function probe(clientId) {
+    const body = new URLSearchParams({
+        client_id: clientId, client_secret: clientSecret(clientId),
+        code: 'not-a-real-code', grant_type: 'authorization_code',
+    });
+    const res = await fetch(`${ISSUER}/auth/token`, {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+    });
+    const out = await res.json().catch(() => ({}));
+    return { status: res.status, error: out.error };
+}
+
 module.exports = {
     AppleAuthError,
+    probe,
     clientIds,
     verifyIdentityToken,
     revocationConfigured,

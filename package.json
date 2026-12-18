@@ -12,7 +12,8 @@
     "faces:reindex": "node scripts/reindexFaces.js",
     "admin:create": "node scripts/createAdmin.js",
     "s3:cors": "node scripts/s3Cors.js",
-    "review:seed": "node scripts/seedReview.js"
+    "review:seed": "node scripts/seedReview.js",
+    "apple:check": "node scripts/appleCheck.js"
   },
   "keywords": [],
   "author": "",
