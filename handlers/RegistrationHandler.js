@@ -6,6 +6,7 @@ const validator = require('../helpers/validator');
 const payments = require('../helpers/payments');
 const accountDeletion = require('../helpers/accountDeletion');
 const apple = require('../helpers/apple');
+const google = require('../helpers/google');
 const user = models.user;
 
 const { OTP_PURPOSE } = otpHelper;
@@ -161,10 +162,69 @@ exports.LoginUser = async (req, res) => {
     }
 };
 
-// Sign in with Apple (app). Body: identity_token, authorization_code?, name?, lastname?, create?
-// Finds the account by Apple ID, or by the verified email Apple shares (and links it). Any role can
-// sign in this way, but only clients can sign up: with no account and create=true a client account
-// is made; otherwise 404 APPLE_NO_ACCOUNT. Photographers sign up with email (payout details).
+// Sign in with Apple / Google (app). Same rules for both providers:
+// the account is found by the provider's user id (users.apple_sub / google_sub), or by the verified
+// email the provider shares (which links it). Any role can sign in this way, but only clients can
+// sign up: with no account and create=true a client account is made; otherwise 404 <P>_NO_ACCOUNT.
+// Photographers sign up with email (they need payout details).
+//   p: { label, column, code, claims, name, lastname, refreshToken: async () => string|null }
+async function socialSignIn(req, res, p) {
+    const { claims } = p;
+    let existingUser = await user.findOne({ where: { [p.column]: claims.sub } });
+    if (!existingUser && claims.email && claims.emailVerified) {
+        existingUser = await user.findOne({ where: { email: claims.email } });
+        if (existingUser && existingUser[p.column] && existingUser[p.column] !== claims.sub) {
+            return res.status(409).json({ message: `This email is already linked to a different ${p.label}. Log in with your email and password.` });
+        }
+    }
+
+    if (existingUser) {
+        if (existingUser.user_type === 'admin') {
+            return res.status(403).json({ message: 'Admin accounts sign in on the admin dashboard' });
+        }
+        if (existingUser.status !== 'active') {
+            return res.status(403).json({ message: 'This account has been deactivated' });
+        }
+        existingUser[p.column] = claims.sub;
+        if (!existingUser.email_verified_at) existingUser.email_verified_at = new Date(); // the provider verified it
+        const stored = p.refreshToken ? await p.refreshToken() : null;
+        if (stored) existingUser.apple_refresh_token = stored;
+        const session = await tokens.issueSession(existingUser); // also saves the changes above
+        return res.status(200).json({ message: 'Login successful', created: false, ...session, user: existingUser.toPublicJSON() });
+    }
+
+    if (req.body.create !== true) {
+        return res.status(404).json({ code: p.code, message: `No creaMob account uses this ${p.label} yet.` });
+    }
+    if (!claims.email || !claims.emailVerified) {
+        return res.status(400).json({ message: `${p.label.split(' ')[0]} didn’t share a verified email address. Sign up with your email instead.` });
+    }
+    if (await user.findOne({ where: { email: claims.email } })) {
+        return res.status(409).json({ message: 'An account with this email already exists. Log in with your email and password.' });
+    }
+
+    const clean = (v, fallback) => {
+        const t = typeof v === 'string' ? v.trim().slice(0, 100) : '';
+        return t || fallback;
+    };
+    const newUser = await user.create({
+        name: clean(p.name, 'creaMob'),
+        lastname: clean(p.lastname, 'client'),
+        email: claims.email,
+        [p.column]: claims.sub,
+        apple_refresh_token: p.refreshToken ? await p.refreshToken() : null,
+        user_type: 'client',
+        status: 'active',
+        password: null,
+        email_verified_at: new Date(),
+        otp_attempts: 0,
+    });
+    const session = await tokens.issueSession(newUser);
+    return res.status(201).json({ message: 'Account created', created: true, ...session, user: newUser.toPublicJSON() });
+}
+
+// Body: identity_token, authorization_code?, name?, lastname?, create?
+// Apple shares the name only on the first authorization, so the app sends it.
 exports.AppleSignIn = async (req, res) => {
     try {
         let claims;
@@ -177,73 +237,44 @@ exports.AppleSignIn = async (req, res) => {
             }
             throw e;
         }
-
-        let existingUser = await user.findOne({ where: { apple_sub: claims.sub } });
-        if (!existingUser && claims.email && claims.emailVerified) {
-            existingUser = await user.findOne({ where: { email: claims.email } });
-            if (existingUser && existingUser.apple_sub && existingUser.apple_sub !== claims.sub) {
-                return res.status(409).json({ message: 'This email is already linked to a different Apple ID. Log in with your email and password.' });
-            }
-        }
-
-        if (existingUser) {
-            if (existingUser.user_type === 'admin') {
-                return res.status(403).json({ message: 'Admin accounts sign in on the admin dashboard' });
-            }
-            if (existingUser.status !== 'active') {
-                return res.status(403).json({ message: 'This account has been deactivated' });
-            }
-            existingUser.apple_sub = claims.sub;
-            if (!existingUser.email_verified_at) existingUser.email_verified_at = new Date(); // Apple verified it
-            const stored = await apple.storableRefreshToken(req.body.authorization_code, claims.aud);
-            if (stored) existingUser.apple_refresh_token = stored;
-            const session = await tokens.issueSession(existingUser); // also saves the changes above
-            return res.status(200).json({
-                message: 'Login successful',
-                created: false,
-                ...session,
-                user: existingUser.toPublicJSON(),
-            });
-        }
-
-        if (req.body.create !== true) {
-            return res.status(404).json({
-                code: 'APPLE_NO_ACCOUNT',
-                message: 'No creaMob account uses this Apple ID yet.',
-            });
-        }
-        if (!claims.email) {
-            return res.status(400).json({ message: 'Apple didn’t share an email address. Sign up with your email instead.' });
-        }
-        if (await user.findOne({ where: { email: claims.email } })) {
-            return res.status(409).json({ message: 'An account with this email already exists. Log in with your email and password.' });
-        }
-
-        const clean = (v, fallback) => {
-            const t = typeof v === 'string' ? v.trim().slice(0, 100) : '';
-            return t || fallback;
-        };
-        const newUser = await user.create({
-            name: clean(req.body.name, 'creaMob'),
-            lastname: clean(req.body.lastname, 'client'),
-            email: claims.email,
-            apple_sub: claims.sub,
-            apple_refresh_token: await apple.storableRefreshToken(req.body.authorization_code, claims.aud),
-            user_type: 'client',
-            status: 'active',
-            password: null,
-            email_verified_at: new Date(),
-            otp_attempts: 0,
-        });
-        const session = await tokens.issueSession(newUser);
-        return res.status(201).json({
-            message: 'Account created',
-            created: true,
-            ...session,
-            user: newUser.toPublicJSON(),
+        return await socialSignIn(req, res, {
+            label: 'Apple ID',
+            column: 'apple_sub',
+            code: 'APPLE_NO_ACCOUNT',
+            claims,
+            name: req.body.name,
+            lastname: req.body.lastname,
+            refreshToken: () => apple.storableRefreshToken(req.body.authorization_code, claims.aud),
         });
     } catch (error) {
         console.error('AppleSignIn Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// Body: id_token, create?   (the name comes from the token)
+exports.GoogleSignIn = async (req, res) => {
+    try {
+        let claims;
+        try {
+            claims = await google.verifyIdToken(req.body.id_token);
+        } catch (e) {
+            if (e instanceof google.GoogleAuthError) {
+                console.warn('GoogleSignIn:', e.message);
+                return res.status(401).json({ message: 'Google sign-in failed. Please try again.' });
+            }
+            throw e;
+        }
+        return await socialSignIn(req, res, {
+            label: 'Google account',
+            column: 'google_sub',
+            code: 'GOOGLE_NO_ACCOUNT',
+            claims,
+            name: claims.name,
+            lastname: claims.lastname,
+        });
+    } catch (error) {
+        console.error('GoogleSignIn Error:', error);
         return res.status(500).json({ message: 'Internal server error' });
     }
 };

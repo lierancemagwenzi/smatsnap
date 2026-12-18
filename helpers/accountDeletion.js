@@ -73,6 +73,7 @@ async function deleteAccount(u) {
         contact_email: null,
         apple_sub: null,
         apple_refresh_token: null,
+        google_sub: null,
         password: null,
         status: 'deleted',
         otp_hash: null,

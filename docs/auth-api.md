@@ -32,6 +32,14 @@ OTP codes: 6 digits, 10-minute expiry, 5 wrong attempts max, 60 s between sends.
 - Apple-only accounts have no password: email login answers `401` until they set one with forgot-password.
 - Token revocation (App Store rule): with `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` set, the authorization code is exchanged for an Apple refresh token (stored encrypted with `TOKEN_ENCRYPTION_KEY`), and account deletion revokes it and clears `apple_sub`. Without those keys, sign-in works and revocation is skipped.
 
+## Google sign-in
+
+`POST /api/auth/google` (no auth) — body `{ id_token, create? }` from the app's Google account. **Same rules as Apple** (one shared code path in `RegistrationHandler.socialSignIn`): any role signs in (by `users.google_sub`, or the verified Google email → linked); only clients sign up with `create: true` (name from the token); otherwise `404 { code: "GOOGLE_NO_ACCOUNT" }`. An email already linked to another Google account → `409`; an unverified Google email can't sign up → `400`.
+
+- The token is checked against Google's public keys: issuer `accounts.google.com`, audience in `GOOGLE_CLIENT_IDS` — the **iOS** OAuth client (tokens from iPhones) and the **Web** OAuth client the app passes as `serverClientId` (tokens from Android). With `GOOGLE_CLIENT_IDS` empty every Google token is refused.
+- Nothing to revoke on deletion; `google_sub` is cleared with the rest of the account.
+- An account can have Apple and Google both linked (matched by the same verified email).
+
 ## Account deletion
 
 Required by the App Store and Google Play: in the app, and on a public web page that works without the app.

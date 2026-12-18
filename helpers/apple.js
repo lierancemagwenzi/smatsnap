@@ -9,15 +9,13 @@
 // APPLE_PRIVATE_KEY are set, the app's one-time authorization code is exchanged for an Apple
 // refresh token (stored encrypted), which deleteAccount revokes. Without them sign-in still works;
 // revocation is skipped.
-const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const cryptoHelper = require('./cryptoHelper');
+const jwks = require('./jwks');
 
 const ISSUER = 'https://appleid.apple.com';
-const KEYS_URL = `${ISSUER}/auth/keys`;
-const KEYS_TTL_MS = 60 * 60 * 1000;
-
-class AppleAuthError extends Error {}
+const AppleAuthError = jwks.IdTokenError;
+const keys = jwks.provider({ name: 'Apple', keysUrl: `${ISSUER}/auth/keys`, issuers: [ISSUER] });
 
 /** Bundle ids (and web Services IDs) whose tokens we accept. */
 function clientIds() {
@@ -25,44 +23,14 @@ function clientIds() {
         .split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-let keyCache = { at: 0, keys: [] };
-
-async function appleKeys(force = false) {
-    if (!force && keyCache.keys.length && Date.now() - keyCache.at < KEYS_TTL_MS) return keyCache.keys;
-    const res = await fetch(KEYS_URL);
-    if (!res.ok) throw new Error(`Apple keys request failed (${res.status})`);
-    const { keys } = await res.json();
-    keyCache = { at: Date.now(), keys: keys || [] };
-    return keyCache.keys;
-}
-
-async function publicKeyFor(kid) {
-    let jwk = (await appleKeys()).find((k) => k.kid === kid);
-    if (!jwk) jwk = (await appleKeys(true)).find((k) => k.kid === kid); // Apple rotated its keys
-    if (!jwk) throw new AppleAuthError('Unknown Apple signing key');
-    return crypto.createPublicKey({ key: jwk, format: 'jwk' });
-}
-
 /** → { sub, email|null, emailVerified, privateRelay, aud } or throws AppleAuthError. */
 async function verifyIdentityToken(identityToken) {
-    if (typeof identityToken !== 'string' || !identityToken) throw new AppleAuthError('Missing Apple identity token');
-    const decoded = jwt.decode(identityToken, { complete: true });
-    if (!decoded || !decoded.header || !decoded.header.kid) throw new AppleAuthError('Malformed Apple identity token');
-
-    const key = await publicKeyFor(decoded.header.kid);
-    let claims;
-    try {
-        claims = jwt.verify(identityToken, key, { algorithms: ['RS256'], issuer: ISSUER, audience: clientIds() });
-    } catch (e) {
-        throw new AppleAuthError(`Apple identity token rejected: ${e.message}`);
-    }
-    if (!claims.sub) throw new AppleAuthError('Apple identity token has no subject');
-    const flag = (v) => v === true || v === 'true';
+    const claims = await keys.verify(identityToken, clientIds());
     return {
         sub: String(claims.sub),
         email: claims.email ? String(claims.email).trim().toLowerCase() : null,
-        emailVerified: flag(claims.email_verified),
-        privateRelay: flag(claims.is_private_email),
+        emailVerified: jwks.flag(claims.email_verified),
+        privateRelay: jwks.flag(claims.is_private_email),
         aud: Array.isArray(claims.aud) ? claims.aud[0] : claims.aud,
     };
 }
@@ -149,5 +117,5 @@ module.exports = {
     revocationConfigured,
     storableRefreshToken,
     revoke,
-    _setKeysForTest: (keys) => { keyCache = { at: Date.now(), keys }; },
+    _setKeysForTest: keys._setKeysForTest,
 };

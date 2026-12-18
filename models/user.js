@@ -36,6 +36,8 @@ module.exports = (sequelize, DataTypes) => {
         // revoked on account deletion). See helpers/apple.js.
         apple_sub: DataTypes.STRING,
         apple_refresh_token: DataTypes.TEXT,
+        // Google sign-in: the stable Google account id (helpers/google.js).
+        google_sub: DataTypes.STRING,
         // Guests only: where purchase emails go (never a login).
         contact_email: DataTypes.STRING,
         // 'creator' (photographer) | 'client' | 'admin' (dashboard only, never via signup)
