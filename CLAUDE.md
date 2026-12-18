@@ -7,7 +7,7 @@ npm install
 cp .env.example .env      # then fill in DB + DEV_SECRET
 npm run migrate           # sequelize-cli db:migrate
 npm run dev               # nodemon app.js (default port 8010)
-npm test                  # node --test (event matcher)
+npm test                  # node --test (event matcher, Apple token checks)
 npm run faces:reindex     # after changing FACE_PROVIDER
 npm run admin:create -- --email … --name … --lastname …   # first super admin
 ```
@@ -48,6 +48,7 @@ HTTP → app.js → app-routes/*.js → middleware/ → handlers/*.js → models
 - Never return OTPs or password/token hashes in responses (`user.toPublicJSON()`).
 - Forgot-password responds identically whether or not the email exists.
 - Account deletion (`helpers/accountDeletion.js`, store requirement): in the app `DELETE /api/auth/account`; on the public web page `/api/account-deletion/request` → `verify` (→ `deletion_token`) → `confirm`. Anonymises the user row (`status: 'deleted'`) and keeps orders/purchases as financial records; never hard-delete users. See `docs/auth-api.md` → Account deletion.
+- Sign in with Apple (`POST /api/auth/apple`, `helpers/apple.js`): any role signs in (by `apple_sub`, or verified email → linked); only clients sign up (`create: true`), photographers never. Deletion revokes the Apple token when `APPLE_TEAM_ID`/`APPLE_KEY_ID`/`APPLE_PRIVATE_KEY` are set. See `docs/auth-api.md` → Sign in with Apple.
 - Guest clients (`POST /api/guest/session`, `users.is_guest`): no email/password, pass `authenticateToken` without verification, give `email` at checkout (stored as `contact_email`, never a login). Purchase notices go to `user.noticeEmail` and include `/api/downloads/:token` links. See `docs/client-api.md` → Guests.
 
 ## Events & media rules

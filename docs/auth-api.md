@@ -22,6 +22,16 @@ OTP-step body: `{ message, requires_otp: true, otp_token, resend_in, user }`.
 
 OTP codes: 6 digits, 10-minute expiry, 5 wrong attempts max, 60 s between sends. Access tokens last 1 h, refresh tokens 30 days.
 
+## Sign in with Apple
+
+`POST /api/auth/apple` (no auth) — body `{ identity_token, authorization_code?, name?, lastname?, create? }` from the iOS app's Apple credential.
+
+- The identity token is checked against Apple's public keys: issuer `https://appleid.apple.com`, audience in `APPLE_CLIENT_IDS` (default the bundle id `com.smatechgroup.mediaspace`), not expired.
+- The account is found by Apple ID (`users.apple_sub`), else by the verified email Apple shares, which links it. **Any role signs in** (photographers too) → `200 { token, refresh_token, user, created: false }`. Admins and inactive accounts → `403`. An email already linked to another Apple ID → `409`.
+- No account: **only clients sign up.** With `create: true` a verified client account is made (no password; name from Apple's first authorization, else "creaMob client") → `201 { …, created: true }`. Without it → `404 { code: "APPLE_NO_ACCOUNT" }` (the login screen then offers a client account). Photographers sign up with email, because they need payout details.
+- Apple-only accounts have no password: email login answers `401` until they set one with forgot-password.
+- Token revocation (App Store rule): with `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` set, the authorization code is exchanged for an Apple refresh token (stored encrypted with `TOKEN_ENCRYPTION_KEY`), and account deletion revokes it and clears `apple_sub`. Without those keys, sign-in works and revocation is skipped.
+
 ## Account deletion
 
 Required by the App Store and Google Play: in the app, and on a public web page that works without the app.

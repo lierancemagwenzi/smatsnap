@@ -16,6 +16,9 @@ module.exports = function (app) {
 
     app.route('/api/auth/login')
         .post(authLimiter, registrationHandler.LoginUser);
+    // Sign in with Apple: any role signs in; only clients sign up (create: true).
+    app.route('/api/auth/apple')
+        .post(authLimiter, registrationHandler.AppleSignIn);
     app.route('/api/auth/verify-otp')
         .post(authLimiter, authMiddleWare.authenticateOtpToken, registrationHandler.VerifyOTP);
     app.route('/api/auth/resend-otp')

@@ -63,11 +63,16 @@ async function deleteAccount(u) {
     await models.client_event.destroy({ where: { client_id: u.id } });
     await models.order.update({ payer_mobile: null }, { where: { client_id: u.id } });
 
+    // Sign in with Apple: revoke our Apple token (App Store rule); never blocks the deletion.
+    if (u.apple_refresh_token) await require('./apple').revoke(u.apple_refresh_token);
+
     await u.update({
         name: 'Deleted',
         lastname: 'user',
         email: null,
         contact_email: null,
+        apple_sub: null,
+        apple_refresh_token: null,
         password: null,
         status: 'deleted',
         otp_hash: null,

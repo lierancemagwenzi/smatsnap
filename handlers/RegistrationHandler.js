@@ -5,6 +5,7 @@ const otpHelper = require('../helpers/otp');
 const validator = require('../helpers/validator');
 const payments = require('../helpers/payments');
 const accountDeletion = require('../helpers/accountDeletion');
+const apple = require('../helpers/apple');
 const user = models.user;
 
 const { OTP_PURPOSE } = otpHelper;
@@ -128,7 +129,8 @@ exports.LoginUser = async (req, res) => {
         }
 
         const existingUser = await user.findOne({ where: { email } });
-        const isMatch = await bcrypt.compare(password, existingUser ? existingUser.password : DUMMY_HASH);
+        // Sign in with Apple accounts may have no password: compare against the dummy (→ 401).
+        const isMatch = await bcrypt.compare(password, existingUser && existingUser.password ? existingUser.password : DUMMY_HASH);
         if (!existingUser || !isMatch) {
             return res.status(401).json({ message: 'Invalid email or password' });
         }
@@ -155,6 +157,93 @@ exports.LoginUser = async (req, res) => {
         });
     } catch (error) {
         console.error('LoginUser Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// Sign in with Apple (app). Body: identity_token, authorization_code?, name?, lastname?, create?
+// Finds the account by Apple ID, or by the verified email Apple shares (and links it). Any role can
+// sign in this way, but only clients can sign up: with no account and create=true a client account
+// is made; otherwise 404 APPLE_NO_ACCOUNT. Photographers sign up with email (payout details).
+exports.AppleSignIn = async (req, res) => {
+    try {
+        let claims;
+        try {
+            claims = await apple.verifyIdentityToken(req.body.identity_token);
+        } catch (e) {
+            if (e instanceof apple.AppleAuthError) {
+                console.warn('AppleSignIn:', e.message);
+                return res.status(401).json({ message: 'Apple sign-in failed. Please try again.' });
+            }
+            throw e;
+        }
+
+        let existingUser = await user.findOne({ where: { apple_sub: claims.sub } });
+        if (!existingUser && claims.email && claims.emailVerified) {
+            existingUser = await user.findOne({ where: { email: claims.email } });
+            if (existingUser && existingUser.apple_sub && existingUser.apple_sub !== claims.sub) {
+                return res.status(409).json({ message: 'This email is already linked to a different Apple ID. Log in with your email and password.' });
+            }
+        }
+
+        if (existingUser) {
+            if (existingUser.user_type === 'admin') {
+                return res.status(403).json({ message: 'Admin accounts sign in on the admin dashboard' });
+            }
+            if (existingUser.status !== 'active') {
+                return res.status(403).json({ message: 'This account has been deactivated' });
+            }
+            existingUser.apple_sub = claims.sub;
+            if (!existingUser.email_verified_at) existingUser.email_verified_at = new Date(); // Apple verified it
+            const stored = await apple.storableRefreshToken(req.body.authorization_code, claims.aud);
+            if (stored) existingUser.apple_refresh_token = stored;
+            const session = await tokens.issueSession(existingUser); // also saves the changes above
+            return res.status(200).json({
+                message: 'Login successful',
+                created: false,
+                ...session,
+                user: existingUser.toPublicJSON(),
+            });
+        }
+
+        if (req.body.create !== true) {
+            return res.status(404).json({
+                code: 'APPLE_NO_ACCOUNT',
+                message: 'No creaMob account uses this Apple ID yet.',
+            });
+        }
+        if (!claims.email) {
+            return res.status(400).json({ message: 'Apple didn’t share an email address. Sign up with your email instead.' });
+        }
+        if (await user.findOne({ where: { email: claims.email } })) {
+            return res.status(409).json({ message: 'An account with this email already exists. Log in with your email and password.' });
+        }
+
+        const clean = (v, fallback) => {
+            const t = typeof v === 'string' ? v.trim().slice(0, 100) : '';
+            return t || fallback;
+        };
+        const newUser = await user.create({
+            name: clean(req.body.name, 'creaMob'),
+            lastname: clean(req.body.lastname, 'client'),
+            email: claims.email,
+            apple_sub: claims.sub,
+            apple_refresh_token: await apple.storableRefreshToken(req.body.authorization_code, claims.aud),
+            user_type: 'client',
+            status: 'active',
+            password: null,
+            email_verified_at: new Date(),
+            otp_attempts: 0,
+        });
+        const session = await tokens.issueSession(newUser);
+        return res.status(201).json({
+            message: 'Account created',
+            created: true,
+            ...session,
+            user: newUser.toPublicJSON(),
+        });
+    } catch (error) {
+        console.error('AppleSignIn Error:', error);
         return res.status(500).json({ message: 'Internal server error' });
     }
 };

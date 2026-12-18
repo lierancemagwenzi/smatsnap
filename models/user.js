@@ -32,6 +32,10 @@ module.exports = (sequelize, DataTypes) => {
         name: DataTypes.STRING,
         lastname: DataTypes.STRING,
         email: DataTypes.STRING,
+        // Sign in with Apple: Apple's stable user id for this app, and its refresh token (encrypted,
+        // revoked on account deletion). See helpers/apple.js.
+        apple_sub: DataTypes.STRING,
+        apple_refresh_token: DataTypes.TEXT,
         // Guests only: where purchase emails go (never a login).
         contact_email: DataTypes.STRING,
         // 'creator' (photographer) | 'client' | 'admin' (dashboard only, never via signup)
