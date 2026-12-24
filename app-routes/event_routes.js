@@ -7,4 +7,6 @@ module.exports = function (app) {
 
     app.route('/api/events/search')
         .get(authMiddleWare.authenticateToken, eventHandler.SearchEvents);
+    app.route('/api/events/recent')
+        .get(authMiddleWare.authenticateToken, eventHandler.RecentEvents);
 };

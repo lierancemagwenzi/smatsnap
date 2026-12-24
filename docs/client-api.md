@@ -5,6 +5,7 @@ All routes need `Authorization: Bearer <access token>`; `/api/client/*` also req
 | Request | Response |
 |---|---|
 | `GET /api/events/search?q=` | Same as photographers. A 6-character event code (e.g. `9SM4WN`) returns that event directly. |
+| `GET /api/events/recent` | `{events:[{event, photographer_count, media_count}]}` — up to 10 active events with live (unexpired) media, latest event date first; the app-store demo event is left out |
 | `GET /api/client/events` | `{events:[{...event, match_count, last_searched_at}]}` — events this client searched |
 | `GET /api/client/events/:id` | `{event:{...event, photographer_count, media_count}, searched, last_searched_at, face_consent, matches:[...]}` |
 | `POST /api/client/events/:id/face-search` multipart `selfie` (image ≤ 10 MB), `consent=true` the first time | `{message, matches:[...]}` · 428 `CONSENT_REQUIRED` · 422 `NO_FACE` / `MULTIPLE_FACES` / `FACE_TOO_SMALL` · rate limit 20/h per user |

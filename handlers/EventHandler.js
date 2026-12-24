@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const { Op, fn, col } = require('sequelize');
 const models = require('../models');
 const matcher = require('../helpers/eventMatcher');
+const review = require('../helpers/review');
 
+const RECENT_LIMIT = 10;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 
 function addDays(dateStr, days) {
@@ -120,6 +122,36 @@ exports.SearchEvents = async (req, res) => {
         return res.status(200).json({ results: await decorateMatches(matches, req.dbUser.id) });
     } catch (error) {
         console.error('SearchEvents Error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// GET /api/events/recent — active events with live photos/videos, latest event date first.
+exports.RecentEvents = async (req, res) => {
+    try {
+        // Bought media can stay `ready` after it expires, so check expires_at too.
+        const live = await models.media.findAll({
+            attributes: ['event_id', [fn('COUNT', col('id')), 'count']],
+            where: { status: 'ready', expires_at: { [Op.gt]: new Date() } },
+            group: ['event_id'], raw: true,
+        });
+        if (!live.length) return res.status(200).json({ events: [] });
+        const mediaCount = new Map(live.map((r) => [r.event_id, Number(r.count)]));
+
+        const rows = await models.event.findAll({
+            where: { id: [...mediaCount.keys()], status: 'active' },
+            order: [['start_date', 'DESC'], ['id', 'DESC']],
+            limit: RECENT_LIMIT + 1, // room for the app-store demo event, which is never listed
+        });
+        const events = rows.filter((e) => !review.isDemoEvent(e)).slice(0, RECENT_LIMIT);
+        const decorated = await decorateMatches(events.map((e) => ({ event: e.get({ plain: true }) })), req.dbUser.id);
+        return res.status(200).json({
+            events: decorated.map(({ event, photographer_count }) => ({
+                event, photographer_count, media_count: mediaCount.get(event.id),
+            })),
+        });
+    } catch (error) {
+        console.error('RecentEvents Error:', error);
         return res.status(500).json({ message: 'Internal server error' });
     }
 };
